@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServeJá — App do Garçom</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+  body { margin: 0; background: #101418; color: #eef2f5; }
+  header { padding: 12px 16px; background: #178a4c; display: flex; justify-content: space-between; align-items: center; }
+  header b { font-size: 20px; }
+  #status { font-size: 13px; padding: 6px 10px; border-radius: 20px; background: #0b5c30; }
+  #status.off { background: #8a2b1d; }
+  main { padding: 14px; max-width: 720px; margin: 0 auto; }
+  h2 { font-size: 16px; margin: 18px 0 8px; color: #9fd8b4; }
+  .mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .mesa { padding: 16px 4px; border-radius: 10px; border: 0; font-size: 16px; cursor: pointer; background: #22303a; color: #eef2f5; }
+  .mesa.ocupada { background: #8a6d1d; }
+  .mesa.conta_pedida { background: #8a2b1d; }
+  .mesa.sel { outline: 3px solid #2ecc71; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #1a232b; border-radius: 8px; margin-bottom: 6px; }
+  .item button { background: #178a4c; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 15px; cursor: pointer; }
+  input, select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #33424f; background: #1a232b; color: #eef2f5; margin-bottom: 8px; }
+  .grande { width: 100%; padding: 14px; font-size: 17px; border: 0; border-radius: 10px; background: #178a4c; color: #fff; cursor: pointer; margin-top: 8px; }
+  .secundario { background: #33424f; }
+  .linha { display: flex; gap: 8px; } .linha > * { flex: 1; }
+  small { color: #9fb3c1; }
+</style>
+</head>
+<body>
+<header><b>ServeJá</b><span id="status">conectando…</span></header>
+<main>
+  <div id="tela-login">
+    <h2>Login do garçom</h2>
+    <input id="codigo" inputmode="numeric" placeholder="Seu código (ex.: 1001)">
+    <button class="grande" onclick="entrar()">Entrar</button>
+    <small>Códigos de demonstração: 1001 Carlos · 1002 Ana · 1003 Bruno</small>
+  </div>
+
+  <div id="tela-salao" hidden>
+    <h2>Mesas <small id="garcom-nome"></small></h2>
+    <div class="mesas" id="mesas"></div>
+
+    <h2>Cardápio <small>(busca rápida)</small></h2>
+    <input id="busca" placeholder="Buscar no cardápio…" oninput="renderCardapio()">
+    <div id="cardapio"></div>
+
+    <h2>Comanda atual</h2>
+    <div id="comanda-itens"><small>Nenhum item lançado nesta sessão do aparelho.</small></div>
+    <div class="linha">
+      <input id="obs" placeholder="Observação do próximo item (ex.: sem cebola)">
+    </div>
+    <button class="grande" onclick="pedirConta()">Pedir a conta</button>
+    <div class="linha">
+      <input id="pessoas" type="number" min="1" value="2" placeholder="Pessoas p/ dividir">
+      <input id="gorjeta" type="number" min="0" value="10" placeholder="Gorjeta %">
+    </div>
+    <button class="grande secundario" onclick="dividir()">Dividir a conta</button>
+    <div id="divisao"></div>
+
+    <button class="grande secundario" onclick="sincronizar(true)">Sincronizar agora</button>
+    <small id="fila-info"></small>
+  </div>
+</main>
+
+<script>
+// ServeJá web — mesma lógica do núcleo Python:
+// fila local (localStorage) com UUID por operação; só sai da fila com a
+// confirmação do SaborOS; reenviar nunca duplica (idempotência no servidor).
+const API = location.origin.startsWith("http") ? "" : "http://localhost:8765";
+const GARCONS = { "1001": "Carlos", "1002": "Ana", "1003": "Bruno" };
+let garcom = null, mesaSel = null, refAtual = null, produtos = [], lancados = [];
+
+const fila = {
+  get ops() { try { return JSON.parse(localStorage.getItem("serveja-fila") || "[]"); } catch { return []; } },
+  set ops(v) { localStorage.setItem("serveja-fila", JSON.stringify(v)); mostrarFila(); },
+  add(op) { op.uuid = crypto.randomUUID(); this.ops = [...this.ops, op]; return op; },
+  confirmar(uuids) { const s = new Set(uuids); this.ops = this.ops.filter(o => !s.has(o.uuid)); }
+};
+
+function mostrarFila() {
+  const n = fila.ops.length;
+  document.getElementById("fila-info").textContent =
+    n ? `${n} operação(ões) aguardando sincronização.` : "Tudo sincronizado.";
+}
+function online(mostrar) {
+  const el = document.getElementById("status");
+  el.textContent = mostrar ? "online" : "offline — lançando na fila local";
+  el.className = mostrar ? "" : "off";
+}
+
+async function sincronizar(avisar) {
+  const pendentes = fila.ops;
+  if (!pendentes.length) { online(true); mostrarFila(); return; }
+  try {
+    const r = await fetch(API + "/sync", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operacoes: pendentes }) });
+    const dados = await r.json();
+    const ok = (dados.resultados || []).filter(x => x.ok);
+    for (const res of ok) {
+      if (res.comanda_id && fila.ops.some(o => o.uuid === res.uuid)) { /* abertura confirmada */ }
+      if (res.uuid === refAtual && res.comanda_id) refAtual = String(res.comanda_id);
+    }
+    fila.confirmar(ok.map(x => x.uuid));
+    online(true);
+    carregarMesas();
+  } catch (e) { online(false); }
+  mostrarFila();
+}
+
+function entrar() {
+  const codigo = document.getElementById("codigo").value.trim();
+  if (!GARCONS[codigo]) { alert("Código inválido."); return; }
+  garcom = GARCONS[codigo];
+  document.getElementById("garcom-nome").textContent = "— " + garcom;
+  document.getElementById("tela-login").hidden = true;
+  document.getElementById("tela-salao").hidden = false;
+  carregarMesas(); carregarCardapio(); sincronizar();
+}
+
+async function carregarMesas() {
+  try {
+    const mesas = await (await fetch(API + "/mesas")).json();
+    const div = document.getElementById("mesas");
+    div.innerHTML = "";
+    mesas.forEach(m => {
+      const b = document.createElement("button");
+      b.className = "mesa " + m.status + (mesaSel === m.numero ? " sel" : "");
+      b.textContent = m.numero;
+      b.onclick = () => selecionarMesa(m.numero);
+      div.appendChild(b);
+    });
+    online(true);
+  } catch (e) { online(false); }
+}
+
+function selecionarMesa(numero) {
+  mesaSel = numero; refAtual = null; lancados = [];
+  fila.add({ tipo: "abrir_comanda", dados: { mesa: numero, garcom } });
+  refAtual = fila.ops[fila.ops.length - 1].uuid; // ref local até confirmar
+  renderComanda(); carregarMesas(); sincronizar();
+}
+
+async function carregarCardapio() {
+  try { produtos = await (await fetch(API + "/cardapio")).json(); renderCardapio(); }
+  catch (e) { online(false); }
+}
+function renderCardapio() {
+  const termo = (document.getElementById("busca").value || "").toLowerCase();
+  const div = document.getElementById("cardapio");
+  div.innerHTML = "";
+  produtos.filter(p => p.nome.toLowerCase().includes(termo)).forEach(p => {
+    const d = document.createElement("div");
+    d.className = "item";
+    d.innerHTML = `<span>${p.nome} — R$ ${Number(p.preco).toFixed(2)}</span>`;
+    const b = document.createElement("button");
+    b.textContent = "+ Lançar";
+    b.onclick = () => lancar(p);
+    d.appendChild(b); div.appendChild(d);
+  });
+}
+
+function lancar(produto) {
+  if (!refAtual) { alert("Selecione uma mesa primeiro."); return; }
+  const obs = document.getElementById("obs").value.trim();
+  fila.add({ tipo: "adicionar_item", dados: { comanda_ref: refAtual, produto_id: produto.id, qtd: 1, observacao: obs } });
+  document.getElementById("obs").value = "";
+  lancados.push({ nome: produto.nome, preco: produto.preco, observacao: obs });
+  renderComanda(); sincronizar();
+}
+
+function renderComanda() {
+  const div = document.getElementById("comanda-itens");
+  if (!lancados.length) { div.innerHTML = "<small>Nenhum item lançado nesta sessão do aparelho.</small>"; return; }
+  const total = lancados.reduce((s, i) => s + i.preco, 0);
+  div.innerHTML = lancados.map(i =>
+    `<div class="item"><span>${i.nome}${i.observacao ? " (" + i.observacao + ")" : ""}</span><span>R$ ${i.preco.toFixed(2)}</span></div>`
+  ).join("") + `<div class="item"><b>Total parcial</b><b>R$ ${total.toFixed(2)}</b></div>`;
+}
+
+function pedirConta() {
+  if (!refAtual) { alert("Selecione uma mesa primeiro."); return; }
+  fila.add({ tipo: "pedir_conta", dados: { comanda_ref: refAtual } });
+  sincronizar(); alert("Conta pedida. O caixa foi avisado.");
+}
+
+function dividir() {
+  const total = lancados.reduce((s, i) => s + i.preco, 0);
+  const pessoas = Math.max(1, parseInt(document.getElementById("pessoas").value || "1"));
+  const pct = parseFloat(document.getElementById("gorjeta").value || "0");
+  const gorjeta = Math.round(total * pct) / 100;
+  const comGorjeta = total + gorjeta;
+  const centavos = Math.round(comGorjeta * 100);
+  const base = Math.floor(centavos / pessoas), resto = centavos % pessoas;
+  const partes = Array.from({ length: pessoas }, (_, i) => ((base + (i < resto ? 1 : 0)) / 100).toFixed(2));
+  document.getElementById("divisao").innerHTML =
+    `<div class="item"><span>Total R$ ${total.toFixed(2)} + gorjeta R$ ${gorjeta.toFixed(2)}</span></div>` +
+    partes.map((v, i) => `<div class="item"><span>Pessoa ${i + 1}</span><b>R$ ${v}</b></div>`).join("");
+}
+
+window.addEventListener("online", () => sincronizar());
+window.addEventListener("offline", () => online(false));
+mostrarFila();
+</script>
+</body>
+</html>
