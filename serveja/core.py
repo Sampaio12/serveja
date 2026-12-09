@@ -18,9 +18,15 @@ Sem dependências externas: só a biblioteca padrão do Python.
 from __future__ import annotations
 
 import json
+import os
+import ipaddress
+import shutil
+import tempfile
 import urllib.request
 import uuid
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Códigos simples de login dos garçons (troque pelos da sua equipe).
 GARCONS_PADRAO = {"1001": "Carlos", "1002": "Ana", "1003": "Bruno"}
@@ -56,16 +62,60 @@ class FilaOffline:
         self._carregar()
 
     def _carregar(self) -> None:
-        if self.caminho.exists():
+        if not self.caminho.exists():
+            self.ops = []
+            return
+        try:
+            dados = json.loads(self.caminho.read_text(encoding="utf-8"))
+            if not isinstance(dados, list):
+                raise ValueError("A raiz da fila deve ser uma lista.")
+            for indice, op in enumerate(dados):
+                if not isinstance(op, dict):
+                    raise ValueError(f"Operação {indice} inválida.")
+                if not isinstance(op.get("uuid"), str) or not op["uuid"].strip():
+                    raise ValueError(f"Operação {indice} sem UUID válido.")
+                if not isinstance(op.get("tipo"), str) or not isinstance(op.get("dados"), dict):
+                    raise ValueError(f"Operação {indice} com estrutura inválida.")
+            self.ops = dados
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError, ValueError) as exc:
+            # Nunca transformar uma fila ilegível em fila vazia: isso apagaria
+            # silenciosamente pedidos que ainda não foram confirmados pelo servidor.
+            carimbo = datetime.now().strftime("%Y%m%d-%H%M%S")
+            preservado = self.caminho.with_name(
+                f"{self.caminho.name}.corrompido-{carimbo}-{uuid.uuid4().hex[:8]}"
+            )
             try:
-                self.ops = json.loads(self.caminho.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                self.ops = []
+                shutil.copy2(self.caminho, preservado)
+            except OSError as copia_exc:
+                raise RuntimeError(
+                    f"Fila offline ilegível e não foi possível preservar o original: {self.caminho}"
+                ) from copia_exc
+            raise RuntimeError(
+                f"Fila offline ilegível. O arquivo original foi preservado em {preservado}; "
+                "não continue lançando pedidos até recuperar a fila."
+            ) from exc
 
     def _salvar(self) -> None:
-        self.caminho.write_text(
-            json.dumps(self.ops, ensure_ascii=False, indent=1), encoding="utf-8"
-        )
+        self.caminho.parent.mkdir(parents=True, exist_ok=True)
+        conteudo = json.dumps(self.ops, ensure_ascii=False, indent=1).encode("utf-8")
+        temporario = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=self.caminho.parent,
+                prefix=f".{self.caminho.name}.", suffix=".tmp", delete=False
+            ) as arquivo:
+                temporario = Path(arquivo.name)
+                arquivo.write(conteudo)
+                arquivo.flush()
+                os.fsync(arquivo.fileno())
+            os.replace(temporario, self.caminho)
+            try:
+                os.chmod(self.caminho, 0o600)
+            except OSError:
+                pass
+        finally:
+            if temporario is not None and temporario.exists():
+                temporario.unlink()
 
     def adicionar(self, op: dict) -> dict:
         op.setdefault("uuid", _novo_uuid())
@@ -100,6 +150,26 @@ class ServeJa:
     ):
         self.fila = FilaOffline(fila_caminho)
         self.base_url = (base_url or "http://localhost:8765").rstrip("/")
+        partes_url = urlsplit(self.base_url)
+        if (
+            partes_url.scheme not in ("http", "https")
+            or not partes_url.hostname
+            or partes_url.username is not None
+            or partes_url.password is not None
+            or partes_url.query
+            or partes_url.fragment
+        ):
+            raise ValueError("URL do SaborOS inválida; informe uma origem HTTP(S) sem credenciais.")
+        if partes_url.scheme == "http":
+            host = partes_url.hostname.lower()
+            try:
+                loopback = ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = host == "localhost"
+            if not loopback:
+                raise ValueError(
+                    "HTTP sem TLS só é permitido para loopback. Use HTTPS para servidores remotos."
+                )
         # transport(ops) -> lista de resultados do servidor.
         # Injetável para testes; o padrão fala HTTP com o SaborOS.
         self.transport = transport or self._transport_http

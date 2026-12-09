@@ -6,6 +6,7 @@ já aplicados e ignora repetições (idempotência), registra itens lançados.
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -73,6 +74,22 @@ class Base(unittest.TestCase):
 
 
 class TestaLogin(Base):
+    def test_http_remoto_sem_tls_e_bloqueado(self):
+        with self.assertRaisesRegex(ValueError, "Use HTTPS"):
+            ServeJa(self.arquivo, base_url="http://saboros.exemplo")
+
+    def test_https_remoto_e_aceito(self):
+        app = ServeJa(self.arquivo, base_url="https://saboros.exemplo")
+        self.assertEqual(app.base_url, "https://saboros.exemplo")
+
+    def test_http_loopback_e_aceito(self):
+        app = ServeJa(self.arquivo, base_url="http://127.0.0.1:8765")
+        self.assertEqual(app.base_url, "http://127.0.0.1:8765")
+
+    def test_url_com_credenciais_e_rejeitada(self):
+        with self.assertRaisesRegex(ValueError, "URL do SaborOS inválida"):
+            ServeJa(self.arquivo, base_url="https://usuario:senha@saboros.exemplo")
+
     def test_login_valido(self):
         self.assertEqual(self.app.garcom, "Carlos")
 
@@ -121,6 +138,20 @@ class TestaFilaOffline(Base):
         self.assertEqual(len(self.app.fila), 2)
         self.assertEqual(self.app.sincronizar(), 0)  # continua offline
         self.assertEqual(len(self.app.fila), 2)      # nada se perdeu
+
+    def test_fila_corrompida_nao_e_descartada_silenciosamente(self):
+        self.arquivo.write_text("{json quebrado", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "foi preservado"):
+            FilaOffline(self.arquivo)
+        preservados = list(self.arquivo.parent.glob("fila.json.corrompido-*"))
+        self.assertEqual(len(preservados), 1)
+        self.assertEqual(preservados[0].read_text(encoding="utf-8"), "{json quebrado")
+
+    def test_fila_com_estrutura_invalida_falha_fechado(self):
+        self.arquivo.write_text('[{"tipo":"adicionar_item","dados":{}}]', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "Fila offline ilegível"):
+            FilaOffline(self.arquivo)
+        self.assertEqual(len(list(self.arquivo.parent.glob("fila.json.corrompido-*"))), 1)
 
 
 class TestaIdempotencia(Base):
@@ -171,6 +202,23 @@ class TestaFluxoOnline(Base):
         itens = self.servidor.comandas[cid]["itens"]
         self.assertEqual(itens[0]["observacao"], "bem passado")
         self.assertEqual(itens[0]["qtd"], 2)
+
+
+class TestaAtivosVisuais(unittest.TestCase):
+    def test_ilustracoes_svg_sao_validas(self):
+        assets = Path(__file__).parent.parent / "site" / "assets"
+        for nome in ("restaurant-hero.svg", "serveja-operations.svg", "brand-mark.svg"):
+            with self.subTest(nome=nome):
+                self.assertTrue((assets / nome).is_file())
+                self.assertTrue(ET.parse(assets / nome).getroot().tag.endswith("svg"))
+
+    def test_landing_e_app_referenciam_ativos_locais(self):
+        root = Path(__file__).parent.parent
+        landing = (root / "site" / "index.html").read_text(encoding="utf-8")
+        app = (root / "serveja" / "app.html").read_text(encoding="utf-8")
+        self.assertIn("/assets/restaurant-hero.svg", landing)
+        self.assertIn("/assets/restaurant-hero.svg", app)
+        self.assertIn("/assets/brand-mark.svg", app)
 
 
 if __name__ == "__main__":
