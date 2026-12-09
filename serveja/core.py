@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import json
 import os
+import ipaddress
 import shutil
 import tempfile
 import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Códigos simples de login dos garçons (troque pelos da sua equipe).
 GARCONS_PADRAO = {"1001": "Carlos", "1002": "Ana", "1003": "Bruno"}
@@ -148,6 +150,26 @@ class ServeJa:
     ):
         self.fila = FilaOffline(fila_caminho)
         self.base_url = (base_url or "http://localhost:8765").rstrip("/")
+        partes_url = urlsplit(self.base_url)
+        if (
+            partes_url.scheme not in ("http", "https")
+            or not partes_url.hostname
+            or partes_url.username is not None
+            or partes_url.password is not None
+            or partes_url.query
+            or partes_url.fragment
+        ):
+            raise ValueError("URL do SaborOS inválida; informe uma origem HTTP(S) sem credenciais.")
+        if partes_url.scheme == "http":
+            host = partes_url.hostname.lower()
+            try:
+                loopback = ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = host == "localhost"
+            if not loopback:
+                raise ValueError(
+                    "HTTP sem TLS só é permitido para loopback. Use HTTPS para servidores remotos."
+                )
         # transport(ops) -> lista de resultados do servidor.
         # Injetável para testes; o padrão fala HTTP com o SaborOS.
         self.transport = transport or self._transport_http
