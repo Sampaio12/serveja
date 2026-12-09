@@ -32,7 +32,7 @@ cd ../saboros
 python3 api.py
 ~~~
 
-A interface do garçom fica em http://127.0.0.1:8765/serveja (nesta etapa, apenas no próprio computador, pois a API ainda não está exposta na rede).
+A interface do garçom fica em http://127.0.0.1:8765/serveja (nesta etapa, apenas no próprio computador, pois a API ainda não está exposta na rede). O cliente Python bloqueia HTTP sem TLS para hosts remotos; integrações remotas devem usar HTTPS.
 
 A página de apresentação do produto pode ser aberta separadamente com `python3 -m http.server 8080 --directory site` em outro terminal e acessada em `http://127.0.0.1:8080`.
 
