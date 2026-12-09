@@ -52,3 +52,9 @@ python3 -m unittest discover -s tests -v
 ---
 
 **NEXUS DIGITAL SYSTEMS** — atendimento simples, operação conectada.
+
+## Identidade visual
+
+A landing page e o app usam ilustrações SVG originais em `site/assets/`. Na integração local com o SaborOS, os mesmos nomes de recursos são servidos pela rota local `/assets/`. As imagens são ilustrações demonstrativas, não fotografias de produtos reais.
+
+O login permanece demonstrativo; não utilize o app para pedidos reais até que a identidade de equipe seja validada no servidor e o fluxo de sincronização seja protegido por credenciais e autorização.
