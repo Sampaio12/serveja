@@ -122,6 +122,20 @@ class TestaFilaOffline(Base):
         self.assertEqual(self.app.sincronizar(), 0)  # continua offline
         self.assertEqual(len(self.app.fila), 2)      # nada se perdeu
 
+    def test_fila_corrompida_nao_e_descartada_silenciosamente(self):
+        self.arquivo.write_text("{json quebrado", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "foi preservado"):
+            FilaOffline(self.arquivo)
+        preservados = list(self.arquivo.parent.glob("fila.json.corrompido-*"))
+        self.assertEqual(len(preservados), 1)
+        self.assertEqual(preservados[0].read_text(encoding="utf-8"), "{json quebrado")
+
+    def test_fila_com_estrutura_invalida_falha_fechado(self):
+        self.arquivo.write_text('[{"tipo":"adicionar_item","dados":{}}]', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "Fila offline ilegível"):
+            FilaOffline(self.arquivo)
+        self.assertEqual(len(list(self.arquivo.parent.glob("fila.json.corrompido-*"))), 1)
+
 
 class TestaIdempotencia(Base):
     def test_reenvio_da_fila_nao_duplica_itens(self):
