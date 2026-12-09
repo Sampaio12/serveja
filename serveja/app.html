@@ -159,7 +159,7 @@ function renderCardapio() {
   div.replaceChildren();
   produtos.filter(p => String(p.nome).toLowerCase().includes(termo)).forEach(p => {
     const d = document.createElement("div"); d.className = "item";
-    const info = document.createElement("div");
+    const info = document.createElement("div"); const thumb = document.createElement("img"); thumb.className = "thumb"; thumb.src = "/assets/restaurant-hero.svg"; thumb.alt = ""; thumb.loading = "lazy";
     const nome = document.createElement("strong"); nome.textContent = p.nome;
     const preco = document.createElement("small"); preco.textContent = "R$ " + Number(p.preco).toFixed(2);
     info.append(nome, preco);
