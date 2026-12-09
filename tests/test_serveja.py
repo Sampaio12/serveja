@@ -73,6 +73,22 @@ class Base(unittest.TestCase):
 
 
 class TestaLogin(Base):
+    def test_http_remoto_sem_tls_e_bloqueado(self):
+        with self.assertRaisesRegex(ValueError, "Use HTTPS"):
+            ServeJa(self.arquivo, base_url="http://saboros.exemplo")
+
+    def test_https_remoto_e_aceito(self):
+        app = ServeJa(self.arquivo, base_url="https://saboros.exemplo")
+        self.assertEqual(app.base_url, "https://saboros.exemplo")
+
+    def test_http_loopback_e_aceito(self):
+        app = ServeJa(self.arquivo, base_url="http://127.0.0.1:8765")
+        self.assertEqual(app.base_url, "http://127.0.0.1:8765")
+
+    def test_url_com_credenciais_e_rejeitada(self):
+        with self.assertRaisesRegex(ValueError, "URL do SaborOS inválida"):
+            ServeJa(self.arquivo, base_url="https://usuario:senha@saboros.exemplo")
+
     def test_login_valido(self):
         self.assertEqual(self.app.garcom, "Carlos")
 
