@@ -79,9 +79,14 @@ const fila = {
 };
 
 function mostrarFila() {
-  const n = fila.ops.length;
-  document.getElementById("fila-info").textContent =
-    n ? `${n} operação(ões) aguardando sincronização.` : "Tudo sincronizado.";
+  const info = document.getElementById("fila-info");
+  try {
+    const n = fila.ops.length;
+    info.textContent = n ? `${n} operação(ões) aguardando sincronização.` : "Tudo sincronizado.";
+  } catch (e) {
+    info.textContent = e.message;
+    online(false);
+  }
 }
 function online(mostrar) {
   const el = document.getElementById("status");
@@ -90,7 +95,9 @@ function online(mostrar) {
 }
 
 async function sincronizar(avisar) {
-  const pendentes = fila.ops;
+  let pendentes;
+  try { pendentes = fila.ops; }
+  catch (e) { online(false); mostrarFila(); return; }
   if (!pendentes.length) { online(true); mostrarFila(); return; }
   try {
     const r = await fetch(API + "/sync", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -194,7 +201,7 @@ function renderComanda() {
 function pedirConta() {
   if (!refAtual) { alert("Selecione uma mesa primeiro."); return; }
   fila.add({ tipo: "pedir_conta", dados: { comanda_ref: refAtual } });
-  sincronizar(); alert("Conta pedida. O caixa foi avisado.");
+  sincronizar(); alert("Solicitação registrada. Ela será enviada ao caixa quando houver conexão.");
 }
 
 function dividir() {
