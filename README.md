@@ -32,7 +32,9 @@ cd ../saboros
 python3 api.py
 ~~~
 
-A interface do garçom fica em http://127.0.0.1:8765/serveja (nesta etapa, apenas no próprio computador, pois a API ainda não está exposta na rede).\n\nA página de apresentação do produto pode ser aberta separadamente com `python3 -m http.server 8080 --directory site` em outro terminal e acessada em `http://127.0.0.1:8080`.
+A interface do garçom fica em http://127.0.0.1:8765/serveja (nesta etapa, apenas no próprio computador, pois a API ainda não está exposta na rede).
+
+A página de apresentação do produto pode ser aberta separadamente com `python3 -m http.server 8080 --directory site` em outro terminal e acessada em `http://127.0.0.1:8080`.
 
 Para executar os testes:
 
