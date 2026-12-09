@@ -10,7 +10,7 @@
 header{height:70px;padding:0 clamp(16px,4vw,42px);background:var(--green-dark);color:#f3f8f3;display:flex;justify-content:space-between;align-items:center;box-shadow:0 5px 20px #102e201a}
 .brand{display:flex;align-items:center;gap:11px}.brandmark{width:37px;height:37px;border-radius:12px;background:#c6e7a4;color:#173d2d;display:grid;place-items:center;font-size:20px;font-weight:900}.brand b{display:block;font-size:18px;letter-spacing:-.5px}.brand small{display:block;color:#a9c0b2;font-size:10px;letter-spacing:1.5px;text-transform:uppercase}
 #status{font-size:11px;font-weight:800;padding:7px 11px;border-radius:99px;background:#24563e;color:#d8f3df}#status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#8ee0a7;margin-right:7px}#status.off{background:#5b302b;color:#ffd8d1}#status.off:before{background:#ff9b8c}
-main{max-width:1180px;margin:0 auto;padding:28px 20px 55px}.welcome{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:23px}.eyebrow{color:var(--green);font-size:10px;font-weight:900;letter-spacing:1.8px}.welcome h1{font-size:clamp(25px,4vw,34px);letter-spacing:-1.2px;margin:4px 0 2px;line-height:1.15}.welcome p{color:var(--muted);margin:7px 0 0;font-size:13px}
+.welcome{background-image:linear-gradient(90deg,#f4f6f2 48%,#f4f6f2cc 72%,transparent),url('/assets/serveja-operations.svg');background-size:auto,260px auto;background-repeat:no-repeat;background-position:center,right;padding:15px 18px;border-radius:18px}.brandmark{background:transparent;padding:0}.brandmark img{width:100%;height:100%;object-fit:contain}.item .thumb{width:58px;height:58px;object-fit:cover;border-radius:10px;flex:none;border:1px solid var(--line)}main{max-width:1180px;margin:0 auto;padding:28px 20px 55px}.welcome{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:23px}.eyebrow{color:var(--green);font-size:10px;font-weight:900;letter-spacing:1.8px}.welcome h1{font-size:clamp(25px,4vw,34px);letter-spacing:-1.2px;margin:4px 0 2px;line-height:1.15}.welcome p{color:var(--muted);margin:7px 0 0;font-size:13px}
 #tela-login{max-width:440px;margin:8vh auto;background:white;border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:0 20px 60px #183e2910}#tela-login h2{font-size:22px;color:var(--ink);margin:0 0 6px;letter-spacing:-.6px}#tela-login p{font-size:13px;color:var(--muted);margin:0 0 22px}
 label{display:block;font-size:11px;font-weight:800;color:#526158;margin:12px 0 6px}
 input,select{width:100%;padding:12px 13px;border-radius:10px;border:1px solid #dce4dc;background:#fbfcfa;color:var(--ink);font:inherit;outline:none}input:focus,select:focus{border-color:#6aab83;box-shadow:0 0 0 3px #176b4b15}
@@ -27,7 +27,7 @@ button{font:inherit}.grande{width:100%;padding:13px 16px;font-size:14px;font-wei
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="brandmark">S</div><div><b>ServeJá</b><small>Atendimento inteligente</small></div></div><span id="status">Conectando…</span></header>
+<header><div class="brand"><div class="brandmark"><img src="/assets/brand-mark.svg" alt=""></div><div><b>ServeJá</b><small>Atendimento inteligente</small></div></div><span id="status">Conectando…</span></header>
 <main>
  <section id="tela-login">
   <div class="eyebrow">BEM-VINDO AO SALÃO</div><h2>Entre para começar.</h2><p>Seu atendimento, suas mesas e seus pedidos em uma experiência simples.</p>
@@ -165,7 +165,7 @@ function renderCardapio() {
     info.append(nome, preco);
     const b = document.createElement("button"); b.textContent = "+ Adicionar";
     b.onclick = () => lancar(p);
-    d.append(info, b); div.append(d);
+    d.append(thumb, info, b); div.append(d);
   });
   if (!div.children.length) { const vazio=document.createElement("div");vazio.className="empty";vazio.textContent="Nenhum item encontrado.";div.append(vazio); }
 }
