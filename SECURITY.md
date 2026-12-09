@@ -2,24 +2,33 @@
 
 ## Security status
 
-ServeJá is an offline-first client prototype intended to work with a trusted SaborOS instance. The current default demonstration login codes (1001, 1002, 1003) are not authentication and must never be treated as production credentials.
+ServeJá is an offline-first client prototype intended to work with a trusted SaborOS instance. The default demonstration login codes (1001, 1002, 1003) are not authentication and must never be treated as production credentials.
 
-## Known limitations to resolve before production
+## Verified safeguards
 
-- The browser interface currently keeps its offline queue in browser storage. Browser storage is not encrypted and can be cleared by the user or browser.
-- The Python queue currently treats malformed JSON as an empty queue. This can silently discard pending orders and must be changed to fail closed and preserve the damaged file for recovery.
-- The browser login codes are hard-coded client-side and do not establish server-side identity.
-- The HTTP client currently has no configurable authentication header or TLS enforcement.
-- The JavaScript UI and Python core have separate implementations; both need contract tests against the real SaborOS API.
+- The Python offline queue validates its structure and UUIDs.
+- A malformed or unreadable Python queue is preserved as a separate recovery copy and causes a fail-closed error instead of being treated as empty.
+- Queue writes use a temporary file, fsync, and atomic replacement where supported.
+- The browser queue preserves malformed raw data for recovery and blocks synchronization when its structure is invalid.
+- Pending operations are removed only after server confirmation.
+
+## Known limitations
+
+- Browser storage is not encrypted and can be cleared by the browser or user; it is not a backup.
+- Browser login codes remain client-side demonstration data and do not establish server-side identity.
+- The HTTP transport does not yet enforce authenticated device credentials or TLS.
+- The JavaScript UI and Python core are separate implementations; shared contract tests against the real SaborOS API remain necessary.
+- The marketing page is static and does not implement registration, billing, or subscription management.
 
 ## Deployment requirements
 
-1. Keep the SaborOS API bound to loopback unless a deliberate network deployment is configured.
-2. For access across a network, deploy behind a TLS-terminating reverse proxy and require authenticated access. Never expose plain HTTP with credentials to an untrusted network.
-3. Use unique staff credentials managed by the server; remove demonstration codes.
-4. Restrict filesystem permissions on the offline queue and database backups.
-5. Back up the queue and database, test restoration, and alert on corrupted or unconfirmed operations.
-6. Treat a queued operation as pending until the server confirms its UUID. Never discard malformed or unrecognized queue data automatically.
+1. Keep the SaborOS API bound to loopback until authenticated network access is implemented and reviewed.
+2. For network access, require TLS, server-side identity, authorization, device credential rotation/revocation, and network restrictions.
+3. Use unique staff identities managed by the server; remove demonstration codes.
+4. Restrict filesystem permissions on local queues and backups.
+5. Add recoverable queue schema migrations, reconciliation states, retry/backoff, and explicit operator handling for rejected operations.
+6. Verify idempotency under concurrent retries, timeouts after server commit, and device/server restarts.
+7. Never treat browser storage as durable backup.
 
 ## Reporting
 
