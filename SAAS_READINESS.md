@@ -37,3 +37,9 @@
 ## Regra operacional
 
 Até a conclusão desses itens, o ServeJá permanece uma demonstração local. Não inserir dados pessoais, dados de pagamento ou pedidos reais em ambientes expostos.
+
+## Interface e ativos visuais
+
+- Landing page e app mobile incluem ilustrações SVG originais locais.
+- Os ativos são estáticos e não exigem chamadas a serviços de imagem de terceiros.
+- A presença de imagens e o refinamento visual não alteram o status demonstrativo do login, da fila no navegador ou da API sem autenticação.
